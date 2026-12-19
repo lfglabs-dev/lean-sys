@@ -1365,7 +1365,7 @@ private theorem encodeChunked_data_toList_empty (body : ByteArray)
   rw [hie]
   simp only [↓reduceIte]
   rw [emptyChunk_eq]
-  simp only [String.toUTF8_eq_toByteArray, terminator_data_toList]
+  rfl
 
 private theorem encodeChunked_data_toList_nonempty (body : ByteArray)
     (hb : body.data.toList ≠ []) :
@@ -1383,7 +1383,7 @@ private theorem encodeChunked_data_toList_nonempty (body : ByteArray)
   simp only [ByteArray.toList_data_append, String.toUTF8_eq_toByteArray, String.toByteArray_append]
   rw [hexStr_toUTF8 body.size (hexLoopState body.size []).2
         (hexLoopState_range body.size [] (by simp))]
-  rw [toList_data_toByteArray, crlf_data_toList, terminator_data_toList]
+  rw [toList_data_toByteArray]
   simp only [List.append_assoc, List.cons_append, List.nil_append]
   rfl
 
