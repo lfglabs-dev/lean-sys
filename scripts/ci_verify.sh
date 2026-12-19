@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-# Prefer the shared-cache toolchain named by `lean-toolchain` (e.g. `leanprover/lean4:v4.36.0`
-# -> `leanprover--lean4---v4.36.0`), then elan's proxies, so bumping the pin needs no edit here.
+# Prefer the shared-cache toolchain named by `lean-toolchain` (e.g. `leanprover/lean4:v4.37.1`
+# -> `leanprover--lean4---v4.37.1`), then elan's proxies, so bumping the pin needs no edit here.
 TC_DIR="$(tr -d '[:space:]' < lean-toolchain | sed -e 's|/|--|g' -e 's|:|---|g')"
 TC_PATH=""
 for ELAN_ROOT in /var/lib/orb-node/work/caches/elan /var/lib/sandboxed-node/work/caches/elan /var/lib/sandboxed-node/caches/elan /var/lib/sandboxed-node/.elan; do
