@@ -17,7 +17,7 @@ env:
 
 jobs:
   lean-and-rust:
-    name: Lean 4.36.0 + C-ABI + Rust Crate Suite
+    name: Lean + C-ABI + Rust Crate Suite
     runs-on: ${{ (vars.LEAN_SYS_LEAN_RUNNERS == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && 'lean-auto-max4c-max8g-ubuntu-2604' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     env:
@@ -132,7 +132,7 @@ jobs:
             turbo-lean-home-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lakefile.lean', 'lake-manifest.json', 'turbo-lean.toml') }}-
             turbo-lean-home-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
 
-      - name: Install elan and Lean 4.36.0 toolchain
+      - name: Install elan and the pinned Lean toolchain
         if: ${{ steps.docs.outputs.skip != 'true' }}
         run: |
           # Module cache keys hash the Lean binary. lean.ci images ship their own ~/.elan
@@ -386,7 +386,7 @@ jobs:
           restore-keys: |
             lean-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
 
-      - name: Install elan and Lean 4.36.0 toolchain
+      - name: Install elan and the pinned Lean toolchain
         run: |
           # Module cache keys hash the Lean binary. lean.ci images ship their own ~/.elan
           # toolchains, so main and PR runs on different images computed different keys.
