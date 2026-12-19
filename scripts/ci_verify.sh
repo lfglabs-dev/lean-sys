@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-export PATH="/var/lib/sandboxed-node/caches/elan/toolchains/leanprover--lean4---v4.35.0/bin:/var/lib/sandboxed-node/.elan/toolchains/leanprover--lean4---v4.35.0/bin:$HOME/.elan/bin:$PATH"
+export PATH="/var/lib/sandboxed-node/caches/elan/toolchains/leanprover--lean4---v4.37.1/bin:/var/lib/sandboxed-node/.elan/toolchains/leanprover--lean4---v4.37.1/bin:$HOME/.elan/bin:$PATH"
 
 if [[ "${1:-}" == "--sync-docs" ]]; then
   python3 scripts/sync_docs_inventory.py
