@@ -66,8 +66,8 @@ LEAN_EXPORT lean_obj_res leansys_net_listen(b_lean_obj_arg host, uint16_t port, 
 /* ---- Wave 2: epoll/kqueue mux + AF_UNIX peer-cred leaves (leaf POSIX wrappers only; no parsing, no alloc) ---- */
 #ifdef __APPLE__
 #include <sys/event.h>
-static inline int64_t ls_mux_new(void) { return kqueue(); }
-static inline int64_t ls_mux_ctl(int m, int w, int o, uint64_t e) { struct kevent k; EV_SET(&k, (uintptr_t)w, (e & 2) ? EVFILT_WRITE : EVFILT_READ, (o == 3 ? EV_DELETE : EV_ADD) | EV_CLOEXEC, 0, 0, (void *)(uintptr_t)w); return kevent(m, &k, 1, NULL, 0, NULL) < 0 ? -1 : 0; }
+static inline int64_t ls_mux_new(void) { int fd = kqueue(); return fd < 0 || LS_SOCKET_READY(fd) ? fd : fail_close(fd, -1, NULL); }
+static inline int64_t ls_mux_ctl(int m, int w, int o, uint64_t e) { struct kevent k; EV_SET(&k, (uintptr_t)w, (e & 2) ? EVFILT_WRITE : EVFILT_READ, (o == 3 ? EV_DELETE : EV_ADD), 0, 0, (void *)(uintptr_t)w); return kevent(m, &k, 1, NULL, 0, NULL) < 0 ? -1 : 0; }
 static inline int64_t ls_mux_wait(int m, uint32_t *out, int n, int t) { struct kevent ks[64]; int i, r = n < 64 ? n : 64; if ((r = kevent(m, NULL, 0, ks, r, &(struct timespec){ .tv_sec = t / 1000, .tv_nsec = (long)(t % 1000) * 1000000L })) < 0) return -1; for (i = 0; i < r; i++) { out[i * 2] = (uint32_t)ks[i].ident; out[i * 2 + 1] = (ks[i].filter == EVFILT_WRITE ? 2u : 1u); } return r; }
 #else
 #include <sys/epoll.h>
@@ -80,7 +80,7 @@ LEAN_EXPORT lean_obj_res leansys_mux_ctl(uint32_t mfd, uint32_t whatFd, uint32_t
 LEAN_EXPORT lean_obj_res leansys_mux_wait(uint32_t mfd, b_lean_obj_arg out, uint32_t maxEv, uint32_t timeoutMs) { size_t sz = lean_sarray_size(out); uint32_t cap = maxEv < 64 ? maxEv : 64; if (!leansys_verify_slice_bounds(0, (uint64_t)cap * 8u, (uint64_t)sz)) { errno = EINVAL; return R(-1); } return R(ls_mux_wait((int)mfd, (uint32_t *)lean_sarray_cptr(out), (int)cap, (int)timeoutMs)); }
 LEAN_EXPORT lean_obj_res leansys_unix_peercred_uid(uint32_t fd) {
 #ifdef __APPLE__
-    struct xucred c; socklen_t l = sizeof(c); return R(getsockopt((int)fd, SOL_LOCAL, LOCAL_PEERCRED, &c, &l) < 0 ? -1 : (int64_t)(uint32_t)c.cr_uid);
+    uid_t uid; gid_t gid; return R(getpeereid((int)fd, &uid, &gid) < 0 ? -1 : (int64_t)(uint32_t)uid);
 #else
     struct ucred c; socklen_t l = sizeof(c); return R(getsockopt((int)fd, SOL_SOCKET, SO_PEERCRED, &c, &l) < 0 ? -1 : (int64_t)(uint32_t)c.uid);
 #endif
