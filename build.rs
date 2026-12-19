@@ -4,19 +4,13 @@ use std::{
     process::Command,
 };
 
-fn find_elan_tool(tool_name: &str) -> Option<PathBuf> {
-    if let Ok(explicit) = env::var("LEANSYS_LEAN") {
-        let path = PathBuf::from(explicit);
-        if path.is_file() && path.file_name().and_then(|s| s.to_str()) == Some(tool_name) {
-            return Some(path);
+fn find_lean(release: &str) -> Option<PathBuf> {
+    for key in ["LEANSYS_LEAN", "ORB_LEAN"] {
+        if let Some(path) = env::var_os(key) {
+            return Some(PathBuf::from(path));
         }
     }
-    if let Ok(explicit) = env::var("ORB_LEAN") {
-        let path = PathBuf::from(explicit);
-        if path.is_file() && path.file_name().and_then(|s| s.to_str()) == Some(tool_name) {
-            return Some(path);
-        }
-    }
+    let tool_name = "lean";
     if let Ok(path_var) = env::var("PATH") {
         for dir in env::split_paths(&path_var) {
             let cand = dir.join(tool_name);
@@ -39,14 +33,10 @@ fn find_elan_tool(tool_name: &str) -> Option<PathBuf> {
         if bin_cand.is_file() {
             return Some(bin_cand);
         }
-        let tc_dir = root.join("toolchains");
-        if let Ok(entries) = fs::read_dir(&tc_dir) {
-            for entry in entries.flatten() {
-                let cand = entry.path().join("bin").join(tool_name);
-                if cand.is_file() {
-                    return Some(cand);
-                }
-            }
+        let tc = format!("leanprover--lean4---v{release}");
+        let cand = root.join("toolchains").join(tc).join("bin").join(tool_name);
+        if cand.is_file() {
+            return Some(cand);
         }
     }
     None
@@ -165,9 +155,34 @@ fn build_lean_sys_cabi(root: &Path, out_dir: &Path) {
     let gc_obj_path = out_dir.join("LeanSys_Spec_gc.o");
     let lib_path = out_dir.join("liblean_sys_cabi.a");
 
-    let lean_bin = find_elan_tool("lean").unwrap_or_else(|| {
-        panic!("lean not found; set LEANSYS_LEAN or install the release in lean-toolchain via elan")
-    });
+    for key in [
+        "LEANSYS_LEAN",
+        "ORB_LEAN",
+        "ELAN_HOME",
+        "ELAN_TOOLCHAIN",
+        "PATH",
+        "HOME",
+    ] {
+        println!("cargo:rerun-if-env-changed={key}");
+    }
+    let pin = fs::read_to_string(root.join("lean-toolchain")).expect("read lean-toolchain");
+    let release = pin
+        .trim()
+        .strip_prefix("leanprover/lean4:v")
+        .expect("expected a Lean release");
+    let lean_bin = find_lean(release).expect("install the pinned Lean release or set LEANSYS_LEAN");
+    println!("cargo:rerun-if-changed={}", lean_bin.display());
+    let version = Command::new(&lean_bin)
+        .current_dir(root)
+        .arg("--version")
+        .output()
+        .unwrap_or_else(|e| panic!("cannot check {}: {e}", lean_bin.display()));
+    let reported = String::from_utf8_lossy(&version.stdout);
+    assert!(
+        version.status.success() && reported.starts_with(&format!("Lean (version {release},")),
+        "expected Lean {release} at {}, got {reported}",
+        lean_bin.display()
+    );
 
     for (src, olean) in [
         ("LeanSys/Contracts/MetaGate.lean", &metagate_olean),

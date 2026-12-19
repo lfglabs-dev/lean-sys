@@ -279,6 +279,17 @@ jobs:
         run: |
           export PATH="$ELAN_HOME/bin:$PATH"
           cargo test -- --nocapture
+          # A warm target directory must still reject either compiler override.
+          tmp=$(mktemp -d)
+          printf '%s\n' '#!/bin/sh' 'echo "Lean (version 0.0.0, test)"' > "$tmp/lean"
+          chmod +x "$tmp/lean"
+          for key in LEANSYS_LEAN ORB_LEAN; do
+            if env -u LEANSYS_LEAN -u ORB_LEAN "$key=$tmp/lean" cargo test --no-run > "$tmp/log" 2>&1; then
+              echo "::error::Cargo reused artifacts with a foreign $key"
+              exit 1
+            fi
+            grep -F 'got Lean (version 0.0.0, test)' "$tmp/log"
+          done
 
       - name: Export verified module cones with the pinned project verifier
         if: steps.docs.outputs.skip != 'true' && steps.cache-trust.outputs.trusted_cache_write == 'true'
