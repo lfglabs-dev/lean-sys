@@ -241,7 +241,7 @@ private theorem mixWords_eq (ba : ByteArray) (endOff : Nat) (hend : endOff ≤ b
   induction d using Nat.strongRecOn with
   | ind d ih =>
     intro i acc hd hi
-    rw [mixWords.eq_1]
+    rw [mixWords_unfold]
     split
     · rename_i h32
       have hrec := ih (endOff - (i + 32)) (by omega) (i + 32)
