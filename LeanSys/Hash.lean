@@ -21,14 +21,14 @@ def byteAt (ba : ByteArray) (i : Nat) : UInt8 :=
 /-- Fast 8-byte little-endian `UInt64` load when `off + 8 ≤ ba.size` is already proved. -/
 @[inline]
 private def readFullWord (ba : ByteArray) (off : Nat) (h : off + 8 ≤ ba.size) : UInt64 :=
-  (ba[off]).toUInt64 |||
-  ((ba[off + 1]).toUInt64 <<< 8) |||
-  ((ba[off + 2]).toUInt64 <<< 16) |||
-  ((ba[off + 3]).toUInt64 <<< 24) |||
-  ((ba[off + 4]).toUInt64 <<< 32) |||
-  ((ba[off + 5]).toUInt64 <<< 40) |||
-  ((ba[off + 6]).toUInt64 <<< 48) |||
-  ((ba[off + 7]).toUInt64 <<< 56)
+  (ba[off]'(Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right (by decide : 0 < 8)) h)).toUInt64 |||
+  ((ba[off + 1]'(Nat.lt_of_lt_of_le (Nat.add_lt_add_left (by decide : 1 < 8) off) h)).toUInt64 <<< 8) |||
+  ((ba[off + 2]'(Nat.lt_of_lt_of_le (Nat.add_lt_add_left (by decide : 2 < 8) off) h)).toUInt64 <<< 16) |||
+  ((ba[off + 3]'(Nat.lt_of_lt_of_le (Nat.add_lt_add_left (by decide : 3 < 8) off) h)).toUInt64 <<< 24) |||
+  ((ba[off + 4]'(Nat.lt_of_lt_of_le (Nat.add_lt_add_left (by decide : 4 < 8) off) h)).toUInt64 <<< 32) |||
+  ((ba[off + 5]'(Nat.lt_of_lt_of_le (Nat.add_lt_add_left (by decide : 5 < 8) off) h)).toUInt64 <<< 40) |||
+  ((ba[off + 6]'(Nat.lt_of_lt_of_le (Nat.add_lt_add_left (by decide : 6 < 8) off) h)).toUInt64 <<< 48) |||
+  ((ba[off + 7]'(Nat.lt_of_lt_of_le (Nat.add_lt_add_left (by decide : 7 < 8) off) h)).toUInt64 <<< 56)
 
 /-- 8-byte little-endian `UInt64` load at `off`, fully unrolled; out-of-range bytes read as `0`. -/
 @[inline]
