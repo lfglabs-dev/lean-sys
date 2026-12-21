@@ -18,6 +18,18 @@ open LeanSys.Posix
 def byteAt (ba : ByteArray) (i : Nat) : UInt8 :=
   if h : i < ba.size then ba[i] else 0
 
+/-- Fast 8-byte little-endian `UInt64` load when `off + 8 ≤ ba.size` is already proved. -/
+@[inline]
+private def readFullWord (ba : ByteArray) (off : Nat) (h : off + 8 ≤ ba.size) : UInt64 :=
+  (ba[off]'(Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right (by decide : 0 < 8)) h)).toUInt64 |||
+  ((ba[off + 1]'(Nat.lt_of_lt_of_le (Nat.add_lt_add_left (by decide : 1 < 8) off) h)).toUInt64 <<< 8) |||
+  ((ba[off + 2]'(Nat.lt_of_lt_of_le (Nat.add_lt_add_left (by decide : 2 < 8) off) h)).toUInt64 <<< 16) |||
+  ((ba[off + 3]'(Nat.lt_of_lt_of_le (Nat.add_lt_add_left (by decide : 3 < 8) off) h)).toUInt64 <<< 24) |||
+  ((ba[off + 4]'(Nat.lt_of_lt_of_le (Nat.add_lt_add_left (by decide : 4 < 8) off) h)).toUInt64 <<< 32) |||
+  ((ba[off + 5]'(Nat.lt_of_lt_of_le (Nat.add_lt_add_left (by decide : 5 < 8) off) h)).toUInt64 <<< 40) |||
+  ((ba[off + 6]'(Nat.lt_of_lt_of_le (Nat.add_lt_add_left (by decide : 6 < 8) off) h)).toUInt64 <<< 48) |||
+  ((ba[off + 7]'(Nat.lt_of_lt_of_le (Nat.add_lt_add_left (by decide : 7 < 8) off) h)).toUInt64 <<< 56)
+
 /-- 8-byte little-endian `UInt64` load at `off`, fully unrolled; out-of-range bytes read as `0`. -/
 @[inline]
 def readWord64LE (ba : ByteArray) (off : Nat) : UInt64 :=
@@ -40,6 +52,10 @@ def readWord64LE (ba : ByteArray) (off : Nat) : UInt64 :=
     ((byteAt ba (off + 6)).toUInt64 <<< 48) |||
     ((byteAt ba (off + 7)).toUInt64 <<< 56)
 
+private theorem readFullWord_eq (ba : ByteArray) (off : Nat) (h : off + 8 ≤ ba.size) :
+    readFullWord ba off h = readWord64LE ba off := by
+  simp [readFullWord, readWord64LE, h]
+
 /-- 4-byte little-endian `UInt32` load at `off`; out-of-range bytes read as `0`. -/
 @[inline]
 def readWord32LE (ba : ByteArray) (off : Nat) : UInt32 :=
@@ -52,16 +68,34 @@ def readWord32LE (ba : ByteArray) (off : Nat) : UInt32 :=
 @[specialize]
 def mixWords (ba : ByteArray) (endOff : Nat) (i : Nat) (acc : UInt64) : UInt64 × Nat :=
   if h : i + 32 ≤ endOff ∧ endOff ≤ ba.size then
-    let a1 := mix64Word acc (readWord64LE ba i)
-    let a2 := mix64Word a1 (readWord64LE ba (i + 8))
-    let a3 := mix64Word a2 (readWord64LE ba (i + 16))
-    let a4 := mix64Word a3 (readWord64LE ba (i + 24))
+    let a1 := mix64Word acc (readFullWord ba i (by omega))
+    let a2 := mix64Word a1 (readFullWord ba (i + 8) (by omega))
+    let a3 := mix64Word a2 (readFullWord ba (i + 16) (by omega))
+    let a4 := mix64Word a3 (readFullWord ba (i + 24) (by omega))
     mixWords ba endOff (i + 32) a4
   else if i + 8 ≤ endOff then
     mixWords ba endOff (i + 8) (mix64Word acc (readWord64LE ba i))
   else (acc, i)
 termination_by endOff - i
 decreasing_by all_goals omega
+
+/-- Unfolding equation for `mixWords` in terms of `readWord64LE`, showing all-input equivalence
+    between the bounds-proof-reusing 32-byte block step and the original `readWord64LE` loop. -/
+theorem mixWords_unfold (ba : ByteArray) (endOff : Nat) (i : Nat) (acc : UInt64) :
+    mixWords ba endOff i acc =
+      if i + 32 ≤ endOff ∧ endOff ≤ ba.size then
+        let a1 := mix64Word acc (readWord64LE ba i)
+        let a2 := mix64Word a1 (readWord64LE ba (i + 8))
+        let a3 := mix64Word a2 (readWord64LE ba (i + 16))
+        let a4 := mix64Word a3 (readWord64LE ba (i + 24))
+        mixWords ba endOff (i + 32) a4
+      else if i + 8 ≤ endOff then
+        mixWords ba endOff (i + 8) (mix64Word acc (readWord64LE ba i))
+      else (acc, i) := by
+  rw [mixWords.eq_1]
+  split
+  · simp only [readFullWord_eq]
+  · rfl
 
 /--
   High-throughput 64-bit word-strided hash over a zero-copy `ByteSlice` (`xxh64Slice`),
