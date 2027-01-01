@@ -192,20 +192,20 @@ def pushChunk? (st : SseEventStream) (chunk : ByteSlice) : Option (SseEventStrea
   let mut pendBytes := st.pendingBytes
   let mut emitted : Array SseEvent := #[]
   let mut lineStart : Nat := startIdx
-  let mut i : Nat := startIdx
-  while verifySliceBounds i.toUInt64 1 rawBuf.size.toUInt64 == 1 do
-    let b := rawBuf.get! i
-    if b == 10 || b == 13 then -- '\n' or '\r'
-      let lineEnd := i
+  repeat
+    match rawBuf.findFinIdx? (fun b => b == 10 || b == 13) lineStart with
+    | none => break
+    | some stop =>
+      let lineEnd := stop.val
       if verifySliceBounds lineStart.toUInt64 (lineEnd - lineStart).toUInt64 (rawBuf.size).toUInt64 != 1 ||
          verifySliceBounds 0 (lineEnd - lineStart).toUInt64 st.maxCarryCap.toUInt64 != 1 then
         return none
-      let nextPos :=
-        if b == 13 then
-          if verifySliceBounds i.toUInt64 2 rawBuf.size.toUInt64 == 1 && rawBuf.get! (i + 1) == 10 then i + 2 else i + 1
-        else i + 1
-      if b == 13 && verifySliceBounds i.toUInt64 2 rawBuf.size.toUInt64 != 1 then
-        skipLf := true
+      let mut nextPos := lineEnd + 1
+      if rawBuf[stop] == 13 then
+        if verifySliceBounds lineEnd.toUInt64 2 rawBuf.size.toUInt64 != 1 then
+          skipLf := true
+        else if rawBuf.get! nextPos == 10 then
+          nextPos := nextPos + 1
       if lineEnd == lineStart then
         -- Blank line dispatches event iff at least one `data:` field was accumulated (W3C SSE §9.2.6)
         if !dLines.isEmpty then
@@ -224,10 +224,10 @@ def pushChunk? (st : SseEventStream) (chunk : ByteSlice) : Option (SseEventStrea
         -- Comment / keepalive line (`:...`): ignore
         pure ()
       else
-        let lineStr := decodeUtf8Lossy (rawBuf.extract lineStart lineEnd)
-        match lineStr.splitOn ":" with
-        | [] => pure ()
-        | [fieldOnly] =>
+        let line := rawBuf.extract lineStart lineEnd
+        match line.findIdx? (· == 58) with
+        | none =>
+          let fieldOnly := decodeUtf8Lossy line
           if fieldOnly == "data" then
             if verifySliceBounds (pendBytes + curEv.utf8ByteSize).toUInt64 1 st.maxCarryCap.toUInt64 != 1 then
               return none
@@ -237,9 +237,11 @@ def pushChunk? (st : SseEventStream) (chunk : ByteSlice) : Option (SseEventStrea
             curEv := ""
           else if fieldOnly == "id" then
             lastId := some ""
-        | field :: rest =>
-          let rawVal := String.intercalate ":" rest
-          let val := if rawVal.startsWith " " then (rawVal.drop 1).toString else rawVal
+        | some colon =>
+          -- ASCII ':' cannot split a UTF-8 sequence. Skip at most one space after it.
+          let field := decodeUtf8Lossy (line.extract 0 colon)
+          let start := if line[colon + 1]? == some 32 then colon + 2 else colon + 1
+          let val := decodeUtf8Lossy (line.extract start line.size)
           if field == "data" then
             let addBytes := val.utf8ByteSize + 1
             if verifySliceBounds (pendBytes + curEv.utf8ByteSize).toUInt64 addBytes.toUInt64 st.maxCarryCap.toUInt64 != 1 then
@@ -260,9 +262,6 @@ def pushChunk? (st : SseEventStream) (chunk : ByteSlice) : Option (SseEventStrea
             if let some ms := parseDigitsOnlyNat? val then
               lastRetry := some ms
       lineStart := nextPos
-      i := nextPos
-    else
-      i := i + 1
   let rem := if lineStart < rawBuf.size then rawBuf.extract lineStart rawBuf.size else ByteArray.empty
   if verifySliceBounds (pendBytes + curEv.utf8ByteSize).toUInt64 rem.size.toUInt64 st.maxCarryCap.toUInt64 != 1 then
     return none
