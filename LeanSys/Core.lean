@@ -640,6 +640,13 @@ def selfTestWave1Features (testDir : String) : IO UInt32 := do
     | do IO.eprintln "[lean-sys-core] FAIL: SseEventStream.pushChunk? part 1"; return 1
   let some (_, evs2) := stSse1.pushChunk? (ByteSlice.ofByteArray (combinedSse.extract splitMid combinedSse.size))
     | do IO.eprintln "[lean-sys-core] FAIL: SseEventStream.pushChunk? part 2"; return 1
+  let some (afterCr, first) := stSse0.pushChunk? (ByteSlice.ofString ": ping\r\ndata: one\r")
+    | do IO.eprintln "[lean-sys-core] FAIL: SSE chunk ending in CR"; return 1
+  let some (_, rest) := afterCr.pushChunk? (ByteSlice.ofString "\ndata:  two::\r\n\r\n")
+    | do IO.eprintln "[lean-sys-core] FAIL: SSE continuation after CR"; return 1
+  if !first.isEmpty || rest != #[{ data := "one\n two::" }] then
+    IO.eprintln "[lean-sys-core] FAIL: SSE split CRLF or field value changed"
+    return 1
   -- Verify BOM + standalone `\r\r` + persistent `retry:` + maximal UTF-8 subpart replacement + accumulated cap
   let bomAndCr := ByteArray.mk #[0xEF, 0xBB, 0xBF] ++ "retry: 1500\r\rdata: ok\r\r".toUTF8
   let some (_, evsCr) := (SseEventStream.init).pushChunk? (ByteSlice.ofByteArray bomAndCr)
